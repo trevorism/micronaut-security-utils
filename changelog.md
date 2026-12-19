@@ -1,3 +1,11 @@
+## 3.3.0
+
+Upgrade to Gradle 9.9.4, Micronaut 5.2.30, Micronaut Security 5.5.4, Reactor 3.8.10 and Logback 1.6.10. Micronaut stays on 5.2: 5.3 ignores X-Forwarded-Proto by default, which loops the HTTPS redirect on App Engine.
+
+A token that carries a tenant claim, whether a tenant app's `system` token or an internal token minted for a tenant, now
+fails routes that require `system` or `admin` unless the route sets `@Secure(allowTenant = true)`. Tokens without a
+tenant claim, and routes that require `user` or `tenant_admin`, behave as before.
+
 ## 3.2.1
 
 Log rejected client tokens (malformed, expired, bad signature) at debug without a stack trace.
