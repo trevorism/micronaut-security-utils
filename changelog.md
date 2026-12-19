@@ -1,5 +1,7 @@
 ## 3.3.0
 
+Upgrade to Gradle 9.9.4, Micronaut 5.3.2, Micronaut Security 5.5.4, Reactor 3.9.1 and Logback 1.6.10.
+
 A token that carries a tenant claim, whether a tenant app's `system` token or an internal token minted for a tenant, now
 fails routes that require `system` or `admin` unless the route sets `@Secure(allowTenant = true)`. Tokens without a
 tenant claim, and routes that require `user` or `tenant_admin`, behave as before.
