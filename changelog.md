@@ -1,3 +1,9 @@
+## 3.3.0
+
+A token that carries a tenant claim, whether a tenant app's `system` token or an internal token minted for a tenant, now
+fails routes that require `system` or `admin` unless the route sets `@Secure(allowTenant = true)`. Tokens without a
+tenant claim, and routes that require `user` or `tenant_admin`, behave as before.
+
 ## 3.2.1
 
 Log rejected client tokens (malformed, expired, bad signature) at debug without a stack trace.

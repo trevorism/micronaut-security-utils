@@ -21,6 +21,7 @@ public final class SecurityConstants {
 
     public static final class Annotation {
         public static final String ALLOW_INTERNAL = "allowInternal";
+        public static final String ALLOW_TENANT = "allowTenant";
         public static final String AUTHORIZE_AUDIENCE = "authorizeAudience";
         public static final String PERMISSIONS = "permissions";
 
@@ -58,6 +59,7 @@ public final class SecurityConstants {
         public static final String INSUFFICIENT_PERMISSIONS = "Insufficient permissions";
         public static final String MISSING_ROLE_CLAIM = "Role claim is missing";
         public static final String INTERNAL_ROLE_NOT_ALLOWED = "Internal role is not allowed";
+        public static final String TENANT_CALLER_NOT_ALLOWED = "A token inside a tenant is not allowed on this route";
         public static final String ADMIN_ROLE_REQUIRED = "Admin role is required";
         public static final String SYSTEM_ROLE_REQUIRED = "System role is required";
         public static final String TENANT_ADMIN_ROLE_REQUIRED = "Tenant admin role is required";

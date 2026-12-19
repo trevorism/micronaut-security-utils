@@ -110,6 +110,11 @@ public class TrevorismSecurityRule implements SecurityRule<HttpRequest<?>> {
             return roleValidation;
         }
 
+        ClaimValidationResult tenantValidation = validateTenantScope(annotation.stringValue(), annotation.booleanValue(SecurityConstants.Annotation.ALLOW_TENANT), authentication.getAttributes().get(SecurityConstants.Claims.TENANT));
+        if (tenantValidation.failed()) {
+            return tenantValidation;
+        }
+
         ClaimValidationResult audienceValidation = validateAudience(annotation.booleanValue(SecurityConstants.Annotation.AUTHORIZE_AUDIENCE), authentication.getAttributes().get(SecurityConstants.Claims.AUDIENCE));
         if (audienceValidation.failed()) {
             return audienceValidation;
@@ -120,6 +125,16 @@ public class TrevorismSecurityRule implements SecurityRule<HttpRequest<?>> {
         }
 
         return validatePermissions(annotation.stringValue(SecurityConstants.Annotation.PERMISSIONS), authentication.getAttributes().get(SecurityConstants.Claims.PERMISSIONS));
+    }
+
+    private static ClaimValidationResult validateTenantScope(Optional<String> role, Optional<Boolean> allowTenant, Object tenant) {
+        String requiredRole = role.orElse("");
+        boolean platformRoute = Roles.SYSTEM.equals(requiredRole) || Roles.ADMIN.equals(requiredRole);
+        boolean tenantScoped = tenant instanceof String tenantId && !tenantId.isBlank();
+        if (platformRoute && tenantScoped && !allowTenant.orElse(false)) {
+            return ClaimValidationResult.unauthorized(SecurityConstants.Messages.TENANT_CALLER_NOT_ALLOWED);
+        }
+        return ClaimValidationResult.allowed();
     }
 
     private ClaimValidationResult validateAudience(Optional<Boolean> authorizeAudience, Object audience) {

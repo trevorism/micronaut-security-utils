@@ -113,11 +113,69 @@ public class TrevorismSecurityRuleTest {
         assertTrue(result);
     }
 
+    @Test
+    void systemTokenInsideTenantIsRefusedOnSystemRoute() {
+        assertFalse(allows(Map.of("value", Roles.SYSTEM), tenantToken(Roles.SYSTEM)));
+    }
+
+    @Test
+    void systemTokenInsideTenantPassesSystemRouteThatAllowsTenants() {
+        assertTrue(allows(Map.of("value", Roles.SYSTEM, "allowTenant", true), tenantToken(Roles.SYSTEM)));
+    }
+
+    @Test
+    void systemTokenOutsideTenantsPassesSystemRoute() {
+        assertTrue(allows(Map.of("value", Roles.SYSTEM), new TestAuthentication(Roles.SYSTEM, ISSUER)));
+    }
+
+    @Test
+    void internalTokenInsideTenantIsRefusedOnAdminRouteThatAllowsInternal() {
+        assertFalse(allows(Map.of("value", Roles.ADMIN, "allowInternal", true), tenantToken(Roles.INTERNAL)));
+    }
+
+    @Test
+    void internalTokenInsideTenantIsRefusedOnSystemRouteThatAllowsInternal() {
+        assertFalse(allows(Map.of("value", Roles.SYSTEM, "allowInternal", true), tenantToken(Roles.INTERNAL)));
+    }
+
+    @Test
+    void internalTokenOutsideTenantsPassesAdminRouteThatAllowsInternal() {
+        assertTrue(allows(Map.of("value", Roles.ADMIN, "allowInternal", true), new TestAuthentication(Roles.INTERNAL, ISSUER)));
+    }
+
+    @Test
+    void internalTokenInsideTenantPassesSystemRouteThatAllowsInternalAndTenants() {
+        assertTrue(allows(Map.of("value", Roles.SYSTEM, "allowInternal", true, "allowTenant", true), tenantToken(Roles.INTERNAL)));
+    }
+
+    @Test
+    void tokensInsideTenantStillPassUserAndTenantAdminRoutes() {
+        assertTrue(allows(Map.of("value", Roles.TENANT_ADMIN), tenantToken(Roles.SYSTEM)));
+        assertTrue(allows(Map.of("value", Roles.USER), tenantToken(Roles.USER)));
+        assertTrue(allows(Map.of("value", Roles.USER, "allowInternal", true), tenantToken(Roles.INTERNAL)));
+    }
+
+    private static final String ISSUER = "https://trevorism.com";
+
+    private static boolean allows(Map<CharSequence, Object> secure, Authentication authentication) {
+        return new TrevorismSecurityRule().validateClaims(new AnnotationValue<>("Secure", secure), authentication);
+    }
+
+    private TestAuthentication tenantToken(String role) {
+        return new TestAuthentication(role, ISSUER).inTenant("t1");
+    }
+
     public class TestAuthentication implements Authentication {
         private final String role;
         private final String issuer;
         private final String audience;
         private final String permissions;
+        private String tenant;
+
+        public TestAuthentication inTenant(String tenant) {
+            this.tenant = tenant;
+            return this;
+        }
 
         public TestAuthentication(String role, String issuer) {
             this.role = role;
@@ -139,6 +197,9 @@ public class TrevorismSecurityRuleTest {
             map.put("issuer", issuer);
             if (audience != null) {
                 map.put("audience", Set.of(audience));
+            }
+            if (tenant != null) {
+                map.put("tenant", tenant);
             }
             if (permissions != null) {
                 map.put("permissions", permissions);
