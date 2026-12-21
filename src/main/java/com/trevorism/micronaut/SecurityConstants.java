@@ -65,6 +65,7 @@ public final class SecurityConstants {
         public static final String TENANT_ADMIN_ROLE_REQUIRED = "Tenant admin role is required";
         public static final String TOKEN_REJECTED = "Token rejected: {}";
         public static final String TOKEN_REJECTION_DETAILS = "Token rejection details";
+        public static final String LEGACY_TOKENS_REFUSED = "signingKey is not configured, so tokens without a kid (legacy HS512) are refused";
 
         private Messages() {
         }

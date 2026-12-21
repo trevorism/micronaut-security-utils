@@ -23,7 +23,7 @@ public class TrevorismAuthenticationFetcher implements AuthenticationFetcher<Htt
     private static final Logger log = LoggerFactory.getLogger(TrevorismAuthenticationFetcher.class.getName());
 
     @Inject
-    private PropertiesBean propertiesProvider;
+    private TokenVerifier tokenVerifier;
 
     @Override
     public Publisher<Authentication> fetchAuthentication(HttpRequest<?> request) {
@@ -45,7 +45,7 @@ public class TrevorismAuthenticationFetcher implements AuthenticationFetcher<Htt
     }
 
     private Authentication publishToken(String bearerToken) {
-        ClaimProperties claimProperties = ClaimsProvider.getClaims(bearerToken, getSigningKey());
+        ClaimProperties claimProperties = tokenVerifier.verify(bearerToken);
         Map<String, Object> claimMap = convertClaimsToMap(claimProperties);
         return Authentication.build(claimProperties.getSubject(), rolesFromClaims(claimProperties), claimMap);
     }
@@ -58,17 +58,6 @@ public class TrevorismAuthenticationFetcher implements AuthenticationFetcher<Htt
     private static String describeFailure(Exception e) {
         String message = e.getMessage();
         return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
-    }
-
-    private String getSigningKey() {
-        try {
-            String key = propertiesProvider.getProperty(SecurityConstants.Config.SIGNING_KEY);
-            if(key == null || key.isBlank())
-                throw new Exception();
-            return key;
-        } catch (Exception e) {
-            throw new SigningKeyException();
-        }
     }
 
     private String getTokenFromBearerToken(HttpRequest<?> request) {

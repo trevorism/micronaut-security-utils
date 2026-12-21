@@ -1,3 +1,11 @@
+## 3.4.0
+
+Verify tokens with secure-utils 7.2.0 `TokenVerifier`. RS256 tokens whose `kid` is in auth's published key set
+(`/.well-known/jwks.json`, overridable with the `jwksUrl` property) are accepted under strict header and claim checks.
+Tokens without a `kid` signed HS512 are still accepted while `signingKey` is configured; when it is missing, those tokens are
+refused and a warning is logged once when the verifier is created, instead of on every request. `SigningKeyException` is
+removed.
+
 ## 3.3.0
 
 Upgrade to Gradle 9.9.4, Micronaut 5.2.30, Micronaut Security 5.5.4, Reactor 3.8.10 and Logback 1.6.10. Micronaut stays on 5.2: 5.3 ignores X-Forwarded-Proto by default, which loops the HTTPS redirect on App Engine.
