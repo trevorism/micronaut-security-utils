@@ -1,52 +1,50 @@
 package com.trevorism.micronaut;
 
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
+import com.sun.net.httpserver.HttpServer;
 import com.trevorism.TokenVerifier;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Jwks;
+import io.jsonwebtoken.security.RsaPublicJwk;
 import org.junit.jupiter.api.Test;
-import org.slf4j.LoggerFactory;
 
-import java.util.List;
-import java.util.function.Supplier;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TokenVerifierFactoryTest {
 
-    private static final String SIGNING_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==";
-
     @Test
-    void testWarnsOnceWhenLegacyTokensAreRefused() {
-        ListAppender<ILoggingEvent> events = new ListAppender<>();
-        TokenVerifier tokenVerifier = captureLogs(events, () -> new TokenVerifierFactory().tokenVerifier(name -> null));
-
-        assertFalse(tokenVerifier.acceptsLegacyTokens());
-        assertEquals(1, events.list.size());
-        assertEquals(Level.WARN, events.list.get(0).getLevel());
-        assertEquals(SecurityConstants.Messages.LEGACY_TOKENS_REFUSED, events.list.get(0).getFormattedMessage());
-    }
-
-    @Test
-    void testStaysQuietWhenLegacyTokensAreAccepted() {
-        ListAppender<ILoggingEvent> events = new ListAppender<>();
-        TokenVerifier tokenVerifier = captureLogs(events, () -> new TokenVerifierFactory().tokenVerifier(name -> SecurityConstants.Config.SIGNING_KEY.equals(name) ? SIGNING_KEY : null));
-
-        assertTrue(tokenVerifier.acceptsLegacyTokens());
-        assertEquals(List.of(), events.list);
-    }
-
-    private static TokenVerifier captureLogs(ListAppender<ILoggingEvent> appender, Supplier<TokenVerifier> action) {
-        Logger logger = (Logger) LoggerFactory.getLogger(TokenVerifierFactory.class.getName());
-        appender.start();
-        logger.addAppender(appender);
+    void testPreloadsTheConfiguredKeySetBeforeAnyTokenArrives() throws Exception {
+        KeyPair keyPair = Jwts.SIG.RS256.keyPair().build();
+        RsaPublicJwk jwk = Jwks.builder().key((RSAPublicKey) keyPair.getPublic()).idFromThumbprint().algorithm("RS256").publicKeyUse("sig").build();
+        byte[] body = ("{\"keys\":[" + Jwks.json(jwk) + "]}").getBytes(StandardCharsets.UTF_8);
+        AtomicInteger requests = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/.well-known/jwks.json", exchange -> {
+            requests.incrementAndGet();
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
         try {
-            return action.get();
+            String jwksUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/.well-known/jwks.json";
+            TokenVerifier tokenVerifier = new TokenVerifierFactory().tokenVerifier(name -> TokenVerifier.JWKS_URL_PROPERTY.equals(name) ? jwksUrl : null);
+            Instant deadline = Instant.now().plusSeconds(5);
+            while (!tokenVerifier.hasUsableKeys() && Instant.now().isBefore(deadline)) {
+                Thread.sleep(10);
+            }
+            assertTrue(tokenVerifier.hasUsableKeys());
+            assertEquals(1, requests.get());
         } finally {
-            logger.detachAppender(appender);
+            server.stop(0);
         }
     }
 }
