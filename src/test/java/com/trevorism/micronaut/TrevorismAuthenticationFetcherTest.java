@@ -7,9 +7,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.trevorism.JwksKeyCache;
 import com.trevorism.TokenVerifier;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Jwks;
-import io.jsonwebtoken.security.Keys;
 import io.jsonwebtoken.security.RsaPublicJwk;
 import io.micronaut.http.HttpMethod;
 import io.micronaut.http.cookie.Cookie;
@@ -21,7 +19,6 @@ import org.slf4j.LoggerFactory;
 import reactor.test.StepVerifier;
 
 import java.lang.reflect.Field;
-import java.security.Key;
 import java.security.KeyPair;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Clock;
@@ -36,7 +33,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TrevorismAuthenticationFetcherTest {
 
-    private static final String FORMER_SHARED_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==";
     private static final KeyPair PUBLISHED = Jwts.SIG.RS256.keyPair().build();
     private static final KeyPair UNPUBLISHED = Jwts.SIG.RS256.keyPair().build();
     private static final RsaPublicJwk PUBLISHED_JWK = Jwks.builder().key((RSAPublicKey) PUBLISHED.getPublic()).idFromThumbprint().algorithm("RS256").publicKeyUse("sig").build();
@@ -131,8 +127,8 @@ public class TrevorismAuthenticationFetcherTest {
     }
 
     @Test
-    void testTokenSignedWithTheFormerSharedKeyIsAnonymousAndLoggedAtDebugWithoutStackTrace() throws Exception {
-        String legacyToken = createLegacyToken(Map.of("role", "admin"), Instant.now().plusSeconds(300));
+    void testHs512TokenIsAnonymousAndLoggedAtDebugWithoutStackTrace() throws Exception {
+        String legacyToken = createHs512Token(Map.of("role", "admin"), Instant.now().plusSeconds(300));
         assertRejectedQuietly(withAuthorizationHeader("bearer " + legacyToken));
     }
 
@@ -197,15 +193,14 @@ public class TrevorismAuthenticationFetcherTest {
                 .compact();
     }
 
-    private static String createLegacyToken(Map<String, ?> claims, Instant expiration) {
-        Key key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(FORMER_SHARED_KEY));
+    private static String createHs512Token(Map<String, ?> claims, Instant expiration) {
         return Jwts.builder()
                 .subject("me@trevorism.com")
                 .issuer("https://trevorism.com")
                 .issuedAt(Date.from(expiration.minusSeconds(600)))
                 .expiration(Date.from(expiration))
                 .claims(claims)
-                .signWith(key)
+                .signWith(Jwts.SIG.HS512.key().build(), Jwts.SIG.HS512)
                 .compact();
     }
 }

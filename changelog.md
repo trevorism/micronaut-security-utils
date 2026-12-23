@@ -1,3 +1,11 @@
+## 4.0.1
+
+Align with Micronaut platform 5.2.11 and secure-utils 8.0.1: micronaut-security 5.4.4 and reactor-core 3.8.7, the
+platform's versions, instead of 5.5.4 and 3.8.10. Services on the platform now compile and run against the same
+versions, so IntelliJ no longer puts two copies of a Micronaut module on the run classpath. logback-classic is now
+test-only, so each service uses its own logging backend. The authentication test signs with a generated key instead of
+a checked-in one. Built with Gradle 9.9.4.
+
 ## 4.0.0
 
 Trust only auth's published key set, with secure-utils 8.0.0. Breaking: tokens signed with the former shared HS512 key, and
