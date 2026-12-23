@@ -1,3 +1,11 @@
+## 4.0.0
+
+Trust only auth's published key set, with secure-utils 8.0.0. Breaking: tokens signed with the former shared HS512 key, and
+tokens without a role, are refused. `SecurityConstants.Config.SIGNING_KEY` and the legacy warning are removed.
+
+The `TokenVerifier` bean is created at startup (`@Context`), so the key set loads in the background before the first request,
+and requests never wait on a key fetch while usable keys are held.
+
 ## 3.4.0
 
 Verify tokens with secure-utils 7.2.0 `TokenVerifier`. RS256 tokens whose `kid` is in auth's published key set

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 public class TokenVerifierWiringTest {
@@ -17,6 +18,13 @@ public class TokenVerifierWiringTest {
             Field field = TrevorismAuthenticationFetcher.class.getDeclaredField("tokenVerifier");
             field.setAccessible(true);
             assertSame(context.getBean(TokenVerifier.class), field.get(fetcher));
+        }
+    }
+
+    @Test
+    void testTheVerifierIsCreatedAtStartupSoItsKeysLoadBeforeTheFirstRequest() {
+        try (ApplicationContext context = ApplicationContext.run()) {
+            assertFalse(context.getActiveBeanRegistrations(TokenVerifier.class).isEmpty());
         }
     }
 }

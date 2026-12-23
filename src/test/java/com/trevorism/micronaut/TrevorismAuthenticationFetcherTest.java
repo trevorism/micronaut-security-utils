@@ -36,8 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class TrevorismAuthenticationFetcherTest {
 
-    private static final String SIGNING_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==";
-    private static final String OTHER_SIGNING_KEY = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhOTg3NjU0MzIxMA==";
+    private static final String FORMER_SHARED_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==";
     private static final KeyPair PUBLISHED = Jwts.SIG.RS256.keyPair().build();
     private static final KeyPair UNPUBLISHED = Jwts.SIG.RS256.keyPair().build();
     private static final RsaPublicJwk PUBLISHED_JWK = Jwks.builder().key((RSAPublicKey) PUBLISHED.getPublic()).idFromThumbprint().algorithm("RS256").publicKeyUse("sig").build();
@@ -56,30 +55,23 @@ public class TrevorismAuthenticationFetcherTest {
 
     @Test
     void testFetchAuthenticationWithRoleClaim() throws Exception {
-        Publisher<Authentication> publisher = fetchWithClaims(Map.of("role", "user", "dbId", "123"));
+        Publisher<Authentication> publisher = fetchWithClaims(Map.of("role", "user", "dbId", "123", "entityType", "user"));
 
         StepVerifier.create(publisher)
                 .assertNext(authentication -> {
                     assertEquals("me@trevorism.com", authentication.getName());
                     assertEquals(1, authentication.getRoles().size());
                     assertTrue(authentication.getRoles().contains("user"));
+                    assertEquals("user", authentication.getAttributes().get("type"));
                 })
                 .expectComplete()
                 .verify();
     }
 
     @Test
-    void testFetchAuthenticationWithoutRoleClaim() throws Exception {
-        Publisher<Authentication> publisher = fetchWithClaims(Map.of("dbId", "123", "entityType", "refresh"));
-
-        StepVerifier.create(publisher)
-                .assertNext(authentication -> {
-                    assertEquals("me@trevorism.com", authentication.getName());
-                    assertTrue(authentication.getRoles().isEmpty());
-                    assertEquals("refresh", authentication.getAttributes().get("type"));
-                })
-                .expectComplete()
-                .verify();
+    void testTokenWithoutARoleIsAnonymousAndLoggedAtDebugWithoutStackTrace() throws Exception {
+        String token = createRs256Token(PUBLISHED, Map.of("dbId", "123", "entityType", "refresh"), Instant.now().plusSeconds(300));
+        assertRejectedQuietly(withAuthorizationHeader("bearer " + token));
     }
 
     @Test
@@ -101,20 +93,14 @@ public class TrevorismAuthenticationFetcherTest {
 
     @Test
     void testExpiredTokenIsAnonymousAndLoggedAtDebugWithoutStackTrace() throws Exception {
-        String expiredToken = createToken(Map.of("role", "admin"), SIGNING_KEY, Instant.now().minusSeconds(3600));
+        String expiredToken = createRs256Token(PUBLISHED, Map.of("role", "admin"), Instant.now().minusSeconds(3600));
         assertRejectedQuietly(withAuthorizationHeader("bearer " + expiredToken));
     }
 
     @Test
-    void testTokenSignedWithAnotherKeyIsAnonymousAndLoggedAtDebugWithoutStackTrace() throws Exception {
-        String forgedToken = createToken(Map.of("role", "admin"), OTHER_SIGNING_KEY, Instant.now().plusSeconds(300));
-        assertRejectedQuietly(withAuthorizationHeader("bearer " + forgedToken));
-    }
-
-    @Test
     void testRs256TokenSignedByAPublishedKeyIsAuthenticated() throws Exception {
-        String token = createRs256Token(PUBLISHED, Map.of("role", "user", "dbId", "123"));
-        Publisher<Authentication> publisher = createFetcher(null).fetchAuthentication(withAuthorizationHeader("bearer " + token));
+        String token = createRs256Token(PUBLISHED, Map.of("role", "user", "dbId", "123"), Instant.now().plusSeconds(300));
+        Publisher<Authentication> publisher = createFetcher().fetchAuthentication(withAuthorizationHeader("bearer " + token));
 
         StepVerifier.create(publisher)
                 .assertNext(authentication -> {
@@ -130,9 +116,9 @@ public class TrevorismAuthenticationFetcherTest {
     @Test
     void testRs256SessionCookieIsAuthenticated() throws Exception {
         SimpleHttpRequest<String> request = new SimpleHttpRequest<>(HttpMethod.GET, "/", "");
-        request.cookie(Cookie.of("session", createRs256Token(PUBLISHED, Map.of("role", "admin"))));
+        request.cookie(Cookie.of("session", createRs256Token(PUBLISHED, Map.of("role", "admin"), Instant.now().plusSeconds(300))));
 
-        StepVerifier.create(createFetcher(SIGNING_KEY).fetchAuthentication(request))
+        StepVerifier.create(createFetcher().fetchAuthentication(request))
                 .assertNext(authentication -> assertTrue(authentication.getRoles().contains("admin")))
                 .expectComplete()
                 .verify();
@@ -140,18 +126,18 @@ public class TrevorismAuthenticationFetcherTest {
 
     @Test
     void testRs256TokenSignedByAnUnpublishedKeyIsAnonymousAndLoggedAtDebugWithoutStackTrace() throws Exception {
-        String forgedToken = createRs256Token(UNPUBLISHED, Map.of("role", "admin"));
+        String forgedToken = createRs256Token(UNPUBLISHED, Map.of("role", "admin"), Instant.now().plusSeconds(300));
         assertRejectedQuietly(withAuthorizationHeader("bearer " + forgedToken));
     }
 
     @Test
-    void testLegacyTokenIsAnonymousWhenNoSigningKeyIsConfigured() throws Exception {
-        String legacyToken = createToken(Map.of("role", "admin"), SIGNING_KEY, Instant.now().plusSeconds(300));
-        assertRejectedQuietly(createFetcher(null), withAuthorizationHeader("bearer " + legacyToken));
+    void testTokenSignedWithTheFormerSharedKeyIsAnonymousAndLoggedAtDebugWithoutStackTrace() throws Exception {
+        String legacyToken = createLegacyToken(Map.of("role", "admin"), Instant.now().plusSeconds(300));
+        assertRejectedQuietly(withAuthorizationHeader("bearer " + legacyToken));
     }
 
     private void assertRejectedQuietly(SimpleHttpRequest<String> request) throws Exception {
-        assertRejectedQuietly(createFetcher(SIGNING_KEY), request);
+        assertRejectedQuietly(createFetcher(), request);
     }
 
     private void assertRejectedQuietly(TrevorismAuthenticationFetcher fetcher, SimpleHttpRequest<String> request) {
@@ -186,34 +172,33 @@ public class TrevorismAuthenticationFetcherTest {
     }
 
     private Publisher<Authentication> fetchWithClaims(Map<String, ?> claims) throws Exception {
-        String token = createToken(claims, SIGNING_KEY, Instant.now().plusSeconds(300));
-        return createFetcher(SIGNING_KEY).fetchAuthentication(withAuthorizationHeader("bearer " + token));
+        String token = createRs256Token(PUBLISHED, claims, Instant.now().plusSeconds(300));
+        return createFetcher().fetchAuthentication(withAuthorizationHeader("bearer " + token));
     }
 
-    private static TrevorismAuthenticationFetcher createFetcher(String legacySigningKey) throws Exception {
+    private static TrevorismAuthenticationFetcher createFetcher() throws Exception {
         TrevorismAuthenticationFetcher fetcher = new TrevorismAuthenticationFetcher();
         Field field = TrevorismAuthenticationFetcher.class.getDeclaredField("tokenVerifier");
         field.setAccessible(true);
-        field.set(fetcher, new TokenVerifier(new JwksKeyCache(() -> KEY_SET, Clock.systemUTC()), legacySigningKey, Clock.systemUTC()));
+        field.set(fetcher, new TokenVerifier(new JwksKeyCache(() -> KEY_SET, Clock.systemUTC()), Clock.systemUTC()));
         return fetcher;
     }
 
-    private static String createRs256Token(KeyPair keyPair, Map<String, ?> claims) {
-        Instant now = Instant.now();
+    private static String createRs256Token(KeyPair keyPair, Map<String, ?> claims, Instant expiration) {
         return Jwts.builder()
                 .header().keyId(PUBLISHED_JWK.getId()).type(TokenVerifier.ACCESS_TOKEN_TYPE).and()
                 .subject("me@trevorism.com")
                 .issuer("https://trevorism.com")
                 .audience().add("trevorism.com").and()
-                .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusSeconds(300)))
+                .issuedAt(Date.from(expiration.minusSeconds(300)))
+                .expiration(Date.from(expiration))
                 .claims(claims)
                 .signWith(keyPair.getPrivate(), Jwts.SIG.RS256)
                 .compact();
     }
 
-    private static String createToken(Map<String, ?> claims, String signingKey, Instant expiration) {
-        Key key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(signingKey));
+    private static String createLegacyToken(Map<String, ?> claims, Instant expiration) {
+        Key key = Keys.hmacShaKeyFor(Decoders.BASE64.decode(FORMER_SHARED_KEY));
         return Jwts.builder()
                 .subject("me@trevorism.com")
                 .issuer("https://trevorism.com")

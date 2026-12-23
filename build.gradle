@@ -38,7 +38,7 @@ micronaut {
 }
 
 dependencies {
-    api 'com.trevorism:secure-utils:7.2.0'
+    api 'com.trevorism:secure-utils:8.0.0'
     api 'io.projectreactor:reactor-core:3.8.10'
 
     annotationProcessor 'io.micronaut:micronaut-inject-java:5.2.30'
