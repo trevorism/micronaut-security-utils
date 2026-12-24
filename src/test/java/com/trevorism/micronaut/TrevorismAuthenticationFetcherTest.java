@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.trevorism.JwksKeyCache;
+import com.trevorism.JwksSource;
 import com.trevorism.TokenVerifier;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Jwks;
@@ -16,18 +17,25 @@ import io.micronaut.security.authentication.Authentication;
 import org.junit.jupiter.api.Test;
 import org.reactivestreams.Publisher;
 import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.security.KeyPair;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -39,8 +47,8 @@ public class TrevorismAuthenticationFetcherTest {
     private static final String KEY_SET = "{\"keys\":[" + Jwks.json(PUBLISHED_JWK) + "]}";
 
     @Test
-    void testFetchAuthentication() {
-        TrevorismAuthenticationFetcher trevorismAuthenticationFetcher = new TrevorismAuthenticationFetcher();
+    void testFetchAuthentication() throws Exception {
+        TrevorismAuthenticationFetcher trevorismAuthenticationFetcher = createFetcher();
         SimpleHttpRequest<String> simpleHttpRequest = new SimpleHttpRequest<>(HttpMethod.GET, "/", "");
         String token = "ey...";
         simpleHttpRequest.header("Authorization", "bearer " + token);
@@ -132,6 +140,48 @@ public class TrevorismAuthenticationFetcherTest {
         assertRejectedQuietly(withAuthorizationHeader("bearer " + legacyToken));
     }
 
+    @Test
+    void testATokenArrivingWhileTheKeySetLoadsWaitsForItInsteadOfBeingRejected() throws Exception {
+        CountDownLatch keySetServed = new CountDownLatch(1);
+        TrevorismAuthenticationFetcher fetcher = createFetcher(() -> {
+            awaitQuietly(keySetServed);
+            return KEY_SET;
+        });
+        String token = createRs256Token(PUBLISHED, Map.of("role", "user"), Instant.now().plusSeconds(300));
+
+        CompletableFuture<Authentication> authentication = Mono.from(fetcher.fetchAuthentication(withAuthorizationHeader("bearer " + token))).toFuture();
+
+        assertFalse(authentication.isDone());
+        Thread.sleep(JwksKeyCache.UNUSABLE_WAIT.toMillis() + 500);
+        keySetServed.countDown();
+        assertEquals("me@trevorism.com", authentication.get(5, TimeUnit.SECONDS).getName());
+    }
+
+    @Test
+    void testATokenIsRejectedWithAWarningWhenTheKeySetNeverLoads() throws Exception {
+        TrevorismAuthenticationFetcher fetcher = createFetcher(() -> {
+            throw new IOException("auth is unreachable");
+        });
+        fetcher.keySetWait = Duration.ofMillis(300);
+        String token = createRs256Token(PUBLISHED, Map.of("role", "user"), Instant.now().plusSeconds(300));
+
+        List<ILoggingEvent> events = captureLogs(() ->
+                StepVerifier.create(fetcher.fetchAuthentication(withAuthorizationHeader("bearer " + token))).expectComplete().verify(Duration.ofSeconds(10)));
+
+        assertEquals(1, events.size());
+        assertEquals(Level.WARN, events.get(0).getLevel());
+        assertTrue(events.get(0).getFormattedMessage().contains("published key set is not loaded"));
+        assertNull(events.get(0).getThrowableProxy());
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private void assertRejectedQuietly(SimpleHttpRequest<String> request) throws Exception {
         assertRejectedQuietly(createFetcher(), request);
     }
@@ -173,10 +223,16 @@ public class TrevorismAuthenticationFetcherTest {
     }
 
     private static TrevorismAuthenticationFetcher createFetcher() throws Exception {
+        return createFetcher(() -> KEY_SET);
+    }
+
+    private static TrevorismAuthenticationFetcher createFetcher(JwksSource keySetSource) throws Exception {
         TrevorismAuthenticationFetcher fetcher = new TrevorismAuthenticationFetcher();
+        JwksKeyCache keyCache = new JwksKeyCache(keySetSource, Clock.systemUTC());
+        keyCache.preload();
         Field field = TrevorismAuthenticationFetcher.class.getDeclaredField("tokenVerifier");
         field.setAccessible(true);
-        field.set(fetcher, new TokenVerifier(new JwksKeyCache(() -> KEY_SET, Clock.systemUTC()), Clock.systemUTC()));
+        field.set(fetcher, new TokenVerifier(keyCache, Clock.systemUTC()));
         return fetcher;
     }
 
