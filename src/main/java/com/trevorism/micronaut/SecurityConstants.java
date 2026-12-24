@@ -64,6 +64,7 @@ public final class SecurityConstants {
         public static final String TENANT_ADMIN_ROLE_REQUIRED = "Tenant admin role is required";
         public static final String TOKEN_REJECTED = "Token rejected: {}";
         public static final String TOKEN_REJECTION_DETAILS = "Token rejection details";
+        public static final String TOKEN_REJECTED_BEFORE_KEY_SET_LOADED = "Token rejected while the published key set is not loaded: {}";
 
         private Messages() {
         }

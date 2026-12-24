@@ -1,3 +1,10 @@
+## 4.0.2
+
+A token that arrives before a new instance has loaded auth's published key set waits up to 5 seconds for the load,
+without blocking the event loop, instead of being refused after 1 second. Cold instances under load used to answer 401
+to their first callers (8 times across project, memory and mcp on 2026-12-23 and 12-24). A token refused because the key
+set never loaded is logged as a warning that says so.
+
 ## 4.0.1
 
 Align with Micronaut platform 5.2.11 and secure-utils 8.0.1: micronaut-security 5.4.4 and reactor-core 3.8.7, the
