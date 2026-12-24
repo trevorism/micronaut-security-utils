@@ -1,4 +1,4 @@
-## 4.0.2
+## 4.1.0
 
 A token that arrives before a new instance has loaded auth's published key set waits up to 5 seconds for the load,
 without blocking the event loop, instead of being refused after 1 second. Cold instances under load used to answer 401
